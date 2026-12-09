@@ -1083,7 +1083,7 @@
     },
     "/computeruse/recordings/start": {
       "post": {
-        "description": "Start a new screen recording session",
+        "description": "Start a new screen recording session. Returns once ffmpeg is capturing. If the screen cannot be captured (no display, no active console session), fails with 409 and code RECORDING_CAPTURE_FAILED; the message carries the underlying error.",
         "consumes": [
           "application/json"
         ],
@@ -1118,6 +1118,12 @@
               "$ref": "#/definitions/ErrorResponse"
             }
           },
+          "409": {
+            "description": "Conflict",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "schema": {
@@ -1129,7 +1135,7 @@
     },
     "/computeruse/recordings/stop": {
       "post": {
-        "description": "Stop an active screen recording session",
+        "description": "Stop an active screen recording session. The returned status is completed, or failed if the recording did not complete cleanly (ffmpeg ended on its own, exited with an error or had to be killed); a failed recording's file may be partial or unplayable, so callers must check status.",
         "consumes": [
           "application/json"
         ],
@@ -1644,6 +1650,9 @@
     "/env": {
       "post": {
         "description": "Update the daemon's process environment. Newly spawned processes, sessions and PTYs inherit the change; already-running processes keep their environment.",
+        "consumes": [
+          "application/json"
+        ],
         "produces": [
           "application/json"
         ],
@@ -3182,6 +3191,9 @@
     "/init": {
       "post": {
         "description": "Set the auth token and initialize telemetry for the toolbox server",
+        "consumes": [
+          "application/json"
+        ],
         "produces": [
           "application/json"
         ],
@@ -5092,6 +5104,7 @@
         "A11Y_UNAVAILABLE",
         "RECORDING_STILL_ACTIVE",
         "RECORDING_FFMPEG_NOT_FOUND",
+        "RECORDING_CAPTURE_FAILED",
         "BAD_REQUEST",
         "INVALID_REQUEST_BODY",
         "UNAUTHORIZED",
@@ -5125,6 +5138,7 @@
         "CodeA11yUnavailable",
         "CodeRecordingStillActive",
         "CodeRecordingFfmpegNotFound",
+        "CodeRecordingCaptureFailed",
         "CodeBadRequest",
         "CodeInvalidRequestBody",
         "CodeUnauthorized",
@@ -5823,6 +5837,27 @@
     "InitializeRequest": {
       "type": "object",
       "properties": {
+        "extraLabels": {
+          "type": "string"
+        },
+        "organizationId": {
+          "type": "string"
+        },
+        "otelEndpoint": {
+          "type": "string"
+        },
+        "regionId": {
+          "type": "string"
+        },
+        "sandboxId": {
+          "type": "string"
+        },
+        "serviceName": {
+          "type": "string"
+        },
+        "snapshot": {
+          "type": "string"
+        },
         "token": {
           "type": "string"
         }
@@ -6509,6 +6544,7 @@
           "type": "string"
         },
         "status": {
+          "description": "Status is recording, completed or failed. failed means the recording did\nnot complete cleanly (ffmpeg ended on its own, exited with an error or had\nto be killed); its file may be partial or unplayable.",
           "type": "string"
         }
       }

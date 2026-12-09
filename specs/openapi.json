@@ -5261,7 +5261,7 @@
     },
     "/sandbox/{sandboxIdOrName}/network-settings": {
       "post": {
-        "description": "Changes outbound network policy on the runner for a running sandbox (for example block all traffic, restore access, or set a CIDR allow list).",
+        "description": "Changes outbound network policy on the runner for a running sandbox (for example block all traffic, restore access, or set a CIDR allow list). Can also replace or remove (empty value, permanent for the sandbox) the outbound proxy URL of a sandbox created with one, alone or together with the policy fields; on supported runners a running sandbox switches without a restart, otherwise from the next start.",
         "operationId": "updateNetworkSettings",
         "parameters": [
           {
@@ -5329,7 +5329,7 @@
     },
     "/sandbox/{sandboxIdOrName}/secrets": {
       "put": {
-        "description": "Replaces the set of vault secrets mounted in the sandbox. Attached, detached and rotated secrets take effect for outbound requests within seconds. New env vars become visible to processes spawned after the update; a sandbox created without any secrets must be restarted for newly attached secrets to work.",
+        "description": "Replaces the set of vault secrets mounted in the sandbox. Attached, detached and rotated secrets take effect for outbound requests within seconds. New env vars become visible to processes spawned after the update; a sandbox created without any secrets must be restarted for newly attached secrets to work. If another change to the sandbox is still being applied on its runner (for example an outbound proxy URL update), the env vars reach new processes only after the next restart.",
         "operationId": "updateSandboxSecrets",
         "parameters": [
           {
@@ -6397,6 +6397,41 @@
         ]
       }
     },
+    "/runners/me/api-key/rotate": {
+      "post": {
+        "description": "Stages a new API key for the authenticated runner. The staged key is accepted for authentication immediately; the rotation is committed automatically once the runner starts authenticating with it. Only available to runners whose API key is bound to an IP address, and only with the active key. Fails with 409 if a rotation is already staged.",
+        "operationId": "rotateApiKeyForAuthenticatedRunner",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotateRunnerApiKeyResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "oauth2": [
+              "openid",
+              "profile",
+              "email"
+            ]
+          }
+        ],
+        "summary": "Rotate API key for authenticated runner",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
     "/runners/by-sandbox/{sandboxId}": {
       "get": {
         "operationId": "getRunnerBySandboxId",
@@ -6762,6 +6797,276 @@
           }
         ],
         "summary": "Update runner draining status",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
+    "/runners/{id}/api-key/rotate": {
+      "delete": {
+        "description": "Discards the staged API key. Safe at any point before commit. Idempotent.",
+        "operationId": "abortRunnerApiKeyRotation",
+        "parameters": [
+          {
+            "description": "Runner ID",
+            "explode": false,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "description": "Use with JWT to specify the organization ID",
+            "explode": false,
+            "in": "header",
+            "name": "X-Daytona-Organization-ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "oauth2": [
+              "openid",
+              "profile",
+              "email"
+            ]
+          }
+        ],
+        "summary": "Abort runner API key rotation",
+        "tags": [
+          "runners"
+        ]
+      },
+      "post": {
+        "description": "Generates and stages a new API key for the runner. The staged key is accepted for authentication immediately, but the API and proxy keep sending the current key to the runner until the rotation is committed. Restart the runner with both keys configured (new key first), then commit. The runner accepts every key in its environment for as long as it is there: once the rotation is committed, remove the old key from the runner environment and restart it.",
+        "operationId": "rotateRunnerApiKey",
+        "parameters": [
+          {
+            "description": "Runner ID",
+            "explode": false,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "description": "Use with JWT to specify the organization ID",
+            "explode": false,
+            "in": "header",
+            "name": "X-Daytona-Organization-ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotateRunnerApiKeyResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "oauth2": [
+              "openid",
+              "profile",
+              "email"
+            ]
+          }
+        ],
+        "summary": "Stage runner API key rotation",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
+    "/runners/{id}/api-key/rotate/commit": {
+      "post": {
+        "description": "Promotes the staged API key to active. Only commit once the runner accepts the staged key. The previous key keeps authenticating until the grace period ends.",
+        "operationId": "commitRunnerApiKeyRotation",
+        "parameters": [
+          {
+            "description": "Runner ID",
+            "explode": false,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "description": "Use with JWT to specify the organization ID",
+            "explode": false,
+            "in": "header",
+            "name": "X-Daytona-Organization-ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommitRunnerApiKeyRotation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "oauth2": [
+              "openid",
+              "profile",
+              "email"
+            ]
+          }
+        ],
+        "summary": "Commit runner API key rotation",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
+    "/runners/{id}/api-key/previous": {
+      "delete": {
+        "description": "Immediately revokes the retiring key from a committed rotation instead of waiting out the grace period. Senders still holding the old key will start failing. This only stops the API from accepting the old key: the runner keeps accepting it for as long as it is in the runner environment, so remove it there too when the key is compromised. Idempotent.",
+        "operationId": "revokeRunnerPreviousApiKey",
+        "parameters": [
+          {
+            "description": "Runner ID",
+            "explode": false,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "description": "Use with JWT to specify the organization ID",
+            "explode": false,
+            "in": "header",
+            "name": "X-Daytona-Organization-ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "oauth2": [
+              "openid",
+              "profile",
+              "email"
+            ]
+          }
+        ],
+        "summary": "Revoke previous runner API key",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
+    "/runners/{id}/api-key/rotate/rollback": {
+      "post": {
+        "description": "Reverts a committed rotation while the previous key is still inside its grace period: swaps the active and previous keys and refreshes the grace deadline.",
+        "operationId": "rollbackRunnerApiKeyRotation",
+        "parameters": [
+          {
+            "description": "Runner ID",
+            "explode": false,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "description": "Use with JWT to specify the organization ID",
+            "explode": false,
+            "in": "header",
+            "name": "X-Daytona-Organization-ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "oauth2": [
+              "openid",
+              "profile",
+              "email"
+            ]
+          }
+        ],
+        "summary": "Roll back runner API key rotation",
         "tags": [
           "runners"
         ]
@@ -14970,7 +15275,7 @@
           },
           "includeMemory": {
             "default": false,
-            "description": "Include the VM's memory in the snapshot. VM sandboxes only. When true the sandbox must be STARTED; when false (default) VM sandboxes must be STOPPED. Container sandboxes do not support memory snapshots.",
+            "description": "Include the VM's memory in the snapshot. VM sandboxes only. When true the sandbox must be STARTED; when false (default) VM sandboxes must be STOPPED, unless the organization may snapshot a running Windows GPU or Linux VM sandbox's filesystem: its disk is then captured while it keeps running. Container and GPU sandboxes do not support memory snapshots.",
             "type": "boolean"
           }
         },
@@ -15009,6 +15314,7 @@
         "example": {
           "networkBlockAll": false,
           "domainAllowList": "example.com,*.daytona.io",
+          "outboundProxyUrl": "http://user:pass@proxy.example.com:3128",
           "networkAllowList": "192.168.1.0/16,10.0.0.0/24"
         },
         "properties": {
@@ -15025,6 +15331,11 @@
           "domainAllowList": {
             "description": "Comma-separated list of allowed domains for the sandbox",
             "example": "example.com,*.daytona.io",
+            "type": "string"
+          },
+          "outboundProxyUrl": {
+            "description": "Replaces the outbound proxy URL of a sandbox that was created with one (for example to rotate the proxy credentials), or removes it when an empty string (a blank value is refused): the sandbox then egresses directly; removing again stores nothing and re-sends the removal to a running sandbox. Removing is permanent for the sandbox: a proxy cannot be set on it again, so to switch proxies send the new URL rather than removing first. Cannot add a proxy to a sandbox created without one: its traffic does not go through the proxy chain, which is set up when a sandbox is created with a proxy. When sent with the other fields, the URL is checked first (a refused URL changes nothing), then the policy change is stored and sent to the runner, then the URL is stored and pushed; should storing the URL fail after that, retry with outboundProxyUrl alone (the policy change was already stored and sent). On supported runners a running sandbox switches to the new URL (or drops the proxy) without a restart, once its runner has finished any operation in progress on it (connections open through the previous proxy are closed). Otherwise, and for stopped or archived sandboxes, it is used from the next start. While the runner applies it (usually seconds), other changes to the sandbox (network settings, resize, snapshot) may be refused with 409; retry them.",
+            "example": "http://user:pass@proxy.example.com:3128",
             "type": "string"
           }
         },
@@ -15378,6 +15689,7 @@
         "example": {
           "regionId": "regionId",
           "name": "name",
+          "ipAddress": "203.0.113.10",
           "tags": [
             "gpu",
             "us-east"
@@ -15411,6 +15723,12 @@
             "default": "container",
             "description": "The sandbox class supported by the runner. Defaults to container when omitted or null.",
             "example": "container"
+          },
+          "ipAddress": {
+            "description": "When set, the runner's API key only authenticates requests coming from this IPv4 or IPv6 address",
+            "example": "203.0.113.10",
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
@@ -15486,6 +15804,7 @@
           "updatedAt": "2023-10-01T12:00:00Z",
           "proxyUrl": "https://proxy.runner1.example.com",
           "sshGatewayUrl": "ssh://runner1.example.com:2220",
+          "ipAddress": "203.0.113.10",
           "cpu": 8,
           "gpu": 1,
           "currentSnapshotCount": 12,
@@ -15644,6 +15963,12 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "ipAddress": {
+            "description": "The only client IP address the runner's API key authenticates from; null when unrestricted",
+            "example": "203.0.113.10",
+            "nullable": true,
+            "type": "string"
           },
           "createdAt": {
             "description": "The creation timestamp of the runner",
@@ -15723,6 +16048,29 @@
         ],
         "type": "object"
       },
+      "RotateRunnerApiKeyResponse": {
+        "example": {
+          "apiKey": "dtn_1234567890",
+          "id": "runner123"
+        },
+        "properties": {
+          "id": {
+            "description": "The ID of the runner",
+            "example": "runner123",
+            "type": "string"
+          },
+          "apiKey": {
+            "description": "The staged API key for the runner. It is accepted for authentication immediately, but only sent to the runner once the rotation is committed. This is the only time it is exposed.",
+            "example": "dtn_1234567890",
+            "type": "string"
+          }
+        },
+        "required": [
+          "apiKey",
+          "id"
+        ],
+        "type": "object"
+      },
       "RunnerSnapshotDto": {
         "example": {
           "runnerDomain": "runner.example.com",
@@ -15776,6 +16124,7 @@
           "updatedAt": "2023-10-01T12:00:00Z",
           "proxyUrl": "https://proxy.runner1.example.com",
           "sshGatewayUrl": "ssh://runner1.example.com:2220",
+          "ipAddress": "203.0.113.10",
           "cpu": 8,
           "gpu": 1,
           "currentSnapshotCount": 12,
@@ -15935,6 +16284,12 @@
             },
             "type": "array"
           },
+          "ipAddress": {
+            "description": "The only client IP address the runner's API key authenticates from; null when unrestricted",
+            "example": "203.0.113.10",
+            "nullable": true,
+            "type": "string"
+          },
           "createdAt": {
             "description": "The creation timestamp of the runner",
             "example": "2023-10-01T12:00:00Z",
@@ -15996,6 +16351,21 @@
           "updatedAt",
           "version"
         ],
+        "type": "object"
+      },
+      "CommitRunnerApiKeyRotation": {
+        "example": {
+          "gracePeriodSeconds": 86400
+        },
+        "properties": {
+          "gracePeriodSeconds": {
+            "description": "How long (in seconds) the previous API key keeps authenticating after the commit. Between 300 seconds (longer than the proxy runner-info cache) and 24 hours. Defaults to the server-configured grace period.",
+            "example": 86400,
+            "maximum": 86400,
+            "minimum": 300,
+            "type": "number"
+          }
+        },
         "type": "object"
       },
       "RunnerFabricRail": {
@@ -16861,6 +17231,7 @@
           "REMOVE_SNAPSHOT",
           "UPDATE_SANDBOX_NETWORK_SETTINGS",
           "UPDATE_SANDBOX_SECRETS",
+          "UPDATE_SANDBOX_OUTBOUND_PROXY",
           "SNAPSHOT_SANDBOX",
           "FORK_SANDBOX",
           "PAUSE_SANDBOX",
@@ -17506,7 +17877,8 @@
               "internal",
               "organization",
               "transient",
-              "backup"
+              "backup",
+              "cleanup"
             ],
             "example": "internal",
             "type": "string"
@@ -18292,6 +18664,7 @@
                 "activate",
                 "deactivate",
                 "update_network_settings",
+                "reapply_outbound_proxy",
                 "update_secrets",
                 "send_webhook_message",
                 "initialize_webhooks",
@@ -18311,6 +18684,12 @@
                 "regenerate_proxy_api_key",
                 "regenerate_ssh_gateway_api_key",
                 "regenerate_snapshot_manager_credentials",
+                "rotate_runner_api_key",
+                "commit_runner_api_key_rotation",
+                "abort_runner_api_key_rotation",
+                "rollback_runner_api_key_rotation",
+                "revoke_runner_previous_api_key",
+                "expire_runner_previous_api_key",
                 "auto_stop",
                 "auto_archive",
                 "auto_delete",
