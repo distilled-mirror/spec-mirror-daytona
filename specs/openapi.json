@@ -1184,19 +1184,12 @@
             "application/json": {
               "schema": {
                 "additionalProperties": true,
-                "example": {
-                  "otel": {
-                    "endpoint": "http://otel-collector:4317",
-                    "headers": {
-                      "api-key": "XXX"
-                    }
-                  }
-                },
+                "example": {},
                 "type": "object"
               }
             }
           },
-          "description": "Experimental configuration as a JSON object. Set to null to clear the configuration.",
+          "description": "Experimental configuration as a JSON object. The otel field is rejected; use PUT /organizations/{organizationId}/otel-config for OpenTelemetry configuration. Set to null to clear the configuration.",
           "required": false
         },
         "responses": {
@@ -5329,7 +5322,7 @@
     },
     "/sandbox/{sandboxIdOrName}/secrets": {
       "put": {
-        "description": "Replaces the set of vault secrets mounted in the sandbox. Attached, detached and rotated secrets take effect for outbound requests within seconds. New env vars become visible to processes spawned after the update; a sandbox created without any secrets must be restarted for newly attached secrets to work. If another change to the sandbox is still being applied on its runner (for example an outbound proxy URL update), the env vars reach new processes only after the next restart.",
+        "description": "Replaces the set of organization Secrets mounted in the sandbox. Changes normally become available for eligible HTTPS request headers to allowed hosts within seconds, including supported HTTP Basic authentication. Live environment updates are best-effort; if the runner cannot apply an update, restart the sandbox to apply the persisted changes. Substitution does not apply to bodies, query parameters, or native database/SSH credentials. New env vars become visible to processes spawned after the update; a sandbox created without any secrets must be restarted for newly attached secrets to work. If another change to the sandbox is still being applied on its runner (for example an outbound proxy URL update), the env vars reach new processes only after the next restart.",
         "operationId": "updateSandboxSecrets",
         "parameters": [
           {
@@ -9231,7 +9224,8 @@
         "summary": "Create secret",
         "tags": [
           "secret"
-        ]
+        ],
+        "description": "Creates a Secret in the current organization for mounting by name. Supply the value from trusted provisioning code and keep Daytona client credentials on a trusted host. Sandboxes receive opaque placeholders for HTTPS request-header authentication, including supported HTTP Basic authentication, not the stored value."
       }
     },
     "/secret/paginated": {
@@ -9517,7 +9511,8 @@
         "summary": "Update secret",
         "tags": [
           "secret"
-        ]
+        ],
+        "description": "Updates a Secret in the current organization. Mounted sandbox processes use its placeholder for HTTPS request-header authentication to allowed hosts, including supported HTTP Basic authentication. Value and host changes take effect on proxy cache refresh, not synchronously with this response. Host restrictions do not limit provider API actions or charges."
       }
     },
     "/users/me/pending-sso-links": {
@@ -14097,7 +14092,7 @@
               "ANTHROPIC_API_KEY": "anthropic-prod"
             },
             {
-              "DB_PASSWORD": "DB_PASSWORD"
+              "OPENAI_API_KEY": "openai-prod"
             }
           ],
           "labels": {
@@ -14318,13 +14313,13 @@
             "type": "string"
           },
           "secrets": {
-            "description": "Secrets to mount in this sandbox. Each entry maps an env var name to a vault secret name.",
+            "description": "Organization Secrets to mount in this sandbox. REST and generated API clients accept an array of single-entry maps from environment variable names to existing stored Secret names. Sandbox processes receive opaque placeholders, not secret values. Substitution is limited to HTTPS request headers sent to allowed hosts, including supported HTTP Basic authentication, not bodies, query parameters, or native database/SSH credentials.",
             "example": [
               {
                 "ANTHROPIC_API_KEY": "anthropic-prod"
               },
               {
-                "DB_PASSWORD": "DB_PASSWORD"
+                "OPENAI_API_KEY": "openai-prod"
               }
             ],
             "items": {
@@ -15348,19 +15343,19 @@
               "ANTHROPIC_API_KEY": "anthropic-prod"
             },
             {
-              "DB_PASSWORD": "DB_PASSWORD"
+              "OPENAI_API_KEY": "openai-prod"
             }
           ]
         },
         "properties": {
           "secrets": {
-            "description": "Secrets to mount in this sandbox, replacing the previously mounted set. Each entry maps an env var name to a vault secret name. Pass an empty array to detach all secrets.",
+            "description": "Organization Secrets to mount in this sandbox, replacing the previously mounted set. REST and generated API clients accept an array of single-entry maps from environment variable names to existing stored Secret names. Pass an empty array to detach all secrets. Sandbox processes receive opaque placeholders, not secret values. Substitution is limited to HTTPS request headers sent to allowed hosts, including supported HTTP Basic authentication, not bodies, query parameters, or native database/SSH credentials.",
             "example": [
               {
                 "ANTHROPIC_API_KEY": "anthropic-prod"
               },
               {
-                "DB_PASSWORD": "DB_PASSWORD"
+                "OPENAI_API_KEY": "openai-prod"
               }
             ],
             "items": {
@@ -18015,18 +18010,18 @@
           "hosts": [
             "api.anthropic.com"
           ],
-          "name": "MY_API_KEY",
+          "name": "anthropic-prod",
           "description": "description",
           "value": "value"
         },
         "properties": {
           "name": {
-            "description": "Secret name (alphanumeric, hyphens, underscores)",
-            "example": "MY_API_KEY",
+            "description": "Organization Secret name used when mounting it (alphanumeric, hyphens, underscores)",
+            "example": "anthropic-prod",
             "type": "string"
           },
           "value": {
-            "description": "Secret value",
+            "description": "Secret value supplied by trusted provisioning code. Sandbox processes receive an opaque placeholder for HTTPS request-header authentication, including supported HTTP Basic authentication, not this value.",
             "type": "string"
           },
           "description": {
@@ -18034,7 +18029,7 @@
             "type": "string"
           },
           "hosts": {
-            "description": "Allowed hosts this secret may be sent to",
+            "description": "Allowed destination hosts for HTTPS request-header substitution. Omitting hosts, an empty array, or [\"*\"] allows every destination. A wildcard such as *.example.com matches example.com and its subdomains. Prefer exact hostnames, such as api.anthropic.com. Host restrictions do not limit provider API actions or charges.",
             "example": [
               "api.anthropic.com"
             ],
@@ -18056,7 +18051,7 @@
           "hosts": [
             "api.anthropic.com"
           ],
-          "name": "MY_API_KEY",
+          "name": "anthropic-prod",
           "description": "API key for external service",
           "id": "123e4567-e89b-12d3-a456-426614174000",
           "placeholder": "dtn_secret_a7f3b2c1e9d4f6g8",
@@ -18069,8 +18064,8 @@
             "type": "string"
           },
           "name": {
-            "description": "Secret name",
-            "example": "MY_API_KEY",
+            "description": "Organization Secret name used when mounting it",
+            "example": "anthropic-prod",
             "type": "string"
           },
           "description": {
@@ -18085,12 +18080,12 @@
             "type": "string"
           },
           "placeholder": {
-            "description": "Opaque placeholder token injected as env var value in sandboxes",
+            "description": "Opaque placeholder injected as a sandbox environment variable value instead of the stored secret. Substitution applies only to literal placeholders in HTTPS request headers sent to allowed hosts. Supported HTTP Basic authentication also replaces placeholders within encoded credentials. Request bodies, query parameters, SSH/native database protocols, raw TCP, WebSocket messages, local signing, and inbound verification are unsupported.",
             "example": "dtn_secret_a7f3b2c1e9d4f6g8",
             "type": "string"
           },
           "hosts": {
-            "description": "Allowed hosts this secret may be sent to",
+            "description": "Allowed destination hosts for HTTPS request-header substitution. An empty array or [\"*\"] allows every destination. A wildcard such as *.example.com matches example.com and its subdomains. Prefer exact hostnames, such as api.anthropic.com. Host restrictions do not limit provider API actions or charges.",
             "example": [
               "api.anthropic.com"
             ],
@@ -18126,7 +18121,7 @@
               "hosts": [
                 "api.anthropic.com"
               ],
-              "name": "MY_API_KEY",
+              "name": "anthropic-prod",
               "description": "API key for external service",
               "id": "123e4567-e89b-12d3-a456-426614174000",
               "placeholder": "dtn_secret_a7f3b2c1e9d4f6g8",
@@ -18137,7 +18132,7 @@
               "hosts": [
                 "api.anthropic.com"
               ],
-              "name": "MY_API_KEY",
+              "name": "anthropic-prod",
               "description": "API key for external service",
               "id": "123e4567-e89b-12d3-a456-426614174000",
               "placeholder": "dtn_secret_a7f3b2c1e9d4f6g8",
@@ -18180,7 +18175,7 @@
         },
         "properties": {
           "value": {
-            "description": "New secret value",
+            "description": "New secret value supplied by trusted provisioning code. Sandbox processes use the existing placeholder for HTTPS request-header authentication, including supported HTTP Basic authentication.",
             "type": "string"
           },
           "description": {
@@ -18188,7 +18183,7 @@
             "type": "string"
           },
           "hosts": {
-            "description": "Allowed hosts this secret may be sent to",
+            "description": "Allowed destination hosts for HTTPS request-header substitution. Omit to keep the current hosts. An empty array or [\"*\"] allows every destination. A wildcard such as *.example.com matches example.com and its subdomains. Prefer exact hostnames, such as api.anthropic.com. Host restrictions do not limit provider API actions or charges.",
             "example": [
               "api.anthropic.com"
             ],
