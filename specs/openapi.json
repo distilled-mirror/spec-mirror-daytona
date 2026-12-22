@@ -1184,12 +1184,19 @@
             "application/json": {
               "schema": {
                 "additionalProperties": true,
-                "example": {},
+                "example": {
+                  "otel": {
+                    "endpoint": "http://otel-collector:4317",
+                    "headers": {
+                      "api-key": "XXX"
+                    }
+                  }
+                },
                 "type": "object"
               }
             }
           },
-          "description": "Experimental configuration as a JSON object. The otel field is rejected; use PUT /organizations/{organizationId}/otel-config for OpenTelemetry configuration. Set to null to clear the configuration.",
+          "description": "Experimental configuration as a JSON object. Set to null to clear the configuration.",
           "required": false
         },
         "responses": {
@@ -5322,7 +5329,7 @@
     },
     "/sandbox/{sandboxIdOrName}/secrets": {
       "put": {
-        "description": "Replaces the set of organization Secrets mounted in the sandbox. Changes normally become available for eligible HTTPS request headers to allowed hosts within seconds, including supported HTTP Basic authentication. Live environment updates are best-effort; if the runner cannot apply an update, restart the sandbox to apply the persisted changes. Substitution does not apply to bodies, query parameters, or native database/SSH credentials. New env vars become visible to processes spawned after the update; a sandbox created without any secrets must be restarted for newly attached secrets to work. If another change to the sandbox is still being applied on its runner (for example an outbound proxy URL update), the env vars reach new processes only after the next restart.",
+        "description": "Replaces the set of vault secrets mounted in the sandbox. Attached, detached and rotated secrets take effect for outbound requests within seconds. New env vars become visible to processes spawned after the update; a sandbox created without any secrets must be restarted for newly attached secrets to work. If another change to the sandbox is still being applied on its runner (for example an outbound proxy URL update), the env vars reach new processes only after the next restart.",
         "operationId": "updateSandboxSecrets",
         "parameters": [
           {
@@ -6470,6 +6477,51 @@
         ]
       }
     },
+    "/runners/by-snapshot/{snapshotId}": {
+      "get": {
+        "operationId": "getRunnerBySnapshotId",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "snapshotId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerFull"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "oauth2": [
+              "openid",
+              "profile",
+              "email"
+            ]
+          }
+        ],
+        "summary": "Get the runner that built a snapshot",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
     "/runners/by-snapshot-ref": {
       "get": {
         "operationId": "getRunnersBySnapshotRef",
@@ -6611,52 +6663,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Runner"
-                }
-              }
-            },
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "oauth2": [
-              "openid",
-              "profile",
-              "email"
-            ]
-          }
-        ],
-        "summary": "Get runner by ID",
-        "tags": [
-          "runners"
-        ]
-      }
-    },
-    "/runners/{id}/full": {
-      "get": {
-        "operationId": "getRunnerFullById",
-        "parameters": [
-          {
-            "description": "Runner ID",
-            "explode": false,
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "style": "simple"
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RunnerFull"
                 }
               }
             },
@@ -6846,7 +6852,7 @@
         ]
       },
       "post": {
-        "description": "Generates and stages a new API key for the runner. The staged key is accepted for authentication immediately, but the API and proxy keep sending the current key to the runner until the rotation is committed. Restart the runner with both keys configured (new key first), then commit. The runner accepts every key in its environment for as long as it is there: once the rotation is committed, remove the old key from the runner environment and restart it.",
+        "description": "Generates and stages a new API key for the runner. The staged key is accepted for authentication immediately, but the API and proxy keep sending the current key to the runner until the rotation is committed. Restart the runner with both keys configured (new key first), then commit. Once the rotation is committed, remove the old key from the runner environment and restart it: an API version 2 runner accepts every key in its environment while the API accepts the first one, so a secondary key stays accepted on the runner until then. A runner that has rotated its own key no longer accepts its environment keys; never put a retired key back into a runner environment, not even as a secondary key.",
         "operationId": "rotateRunnerApiKey",
         "parameters": [
           {
@@ -7016,7 +7022,7 @@
     },
     "/runners/{id}/api-key/rotate/rollback": {
       "post": {
-        "description": "Reverts a committed rotation while the previous key is still inside its grace period: swaps the active and previous keys and refreshes the grace deadline.",
+        "description": "Reverts a committed rotation while the previous key is still inside its grace period: swaps the active and previous keys and refreshes the grace deadline. The runner itself is not rolled back: a runner that rotated its own key stops accepting the restored key 5 minutes after it confirmed the commit, and an API version 2 runner stops accepting its environment keys once the API rejects the first one. To recover such a runner, re-key it instead: stage a key, start the runner with it first in its environment, then commit.",
         "operationId": "rollbackRunnerApiKeyRotation",
         "parameters": [
           {
@@ -9224,8 +9230,7 @@
         "summary": "Create secret",
         "tags": [
           "secret"
-        ],
-        "description": "Creates a Secret in the current organization for mounting by name. Supply the value from trusted provisioning code and keep Daytona client credentials on a trusted host. Sandboxes receive opaque placeholders for HTTPS request-header authentication, including supported HTTP Basic authentication, not the stored value."
+        ]
       }
     },
     "/secret/paginated": {
@@ -9511,8 +9516,7 @@
         "summary": "Update secret",
         "tags": [
           "secret"
-        ],
-        "description": "Updates a Secret in the current organization. Mounted sandbox processes use its placeholder for HTTPS request-header authentication to allowed hosts, including supported HTTP Basic authentication. Value and host changes take effect on proxy cache refresh, not synchronously with this response. Host restrictions do not limit provider API actions or charges."
+        ]
       }
     },
     "/users/me/pending-sso-links": {
@@ -11589,7 +11593,10 @@
           "headers": {
             "x-api-key": "my-api-key"
           },
-          "endpoint": "endpoint"
+          "sandboxLogsEnabled": true,
+          "endpoint": "endpoint",
+          "sandboxTracesEnabled": true,
+          "sandboxMetricsEnabled": true
         },
         "properties": {
           "endpoint": {
@@ -11606,6 +11613,21 @@
             },
             "nullable": true,
             "type": "object"
+          },
+          "sandboxMetricsEnabled": {
+            "default": true,
+            "description": "Whether metrics reported by the organization's sandboxes are forwarded to the endpoint. Organization-level metrics are forwarded regardless. Defaults to true; when omitted on update, the current value is kept.",
+            "type": "boolean"
+          },
+          "sandboxTracesEnabled": {
+            "default": true,
+            "description": "Whether traces reported by the organization's sandboxes are forwarded to the endpoint. Defaults to true; when omitted on update, the current value is kept.",
+            "type": "boolean"
+          },
+          "sandboxLogsEnabled": {
+            "default": true,
+            "description": "Whether logs reported by the organization's sandboxes are forwarded to the endpoint. Defaults to true; when omitted on update, the current value is kept.",
+            "type": "boolean"
           },
           "organizationId": {
             "description": "Organization ID the config belongs to",
@@ -11760,7 +11782,7 @@
             "type": "string"
           },
           "workosOrgId": {
-            "description": "ID of the WorkOS organization mirrored from this organization (absent for personal organizations, which are never mirrored)",
+            "description": "ID of the WorkOS organization mirrored from this organization (absent for personal organizations, which are never mirrored, and while WorkOS has deleted it)",
             "type": "string"
           },
           "directorySyncStatus": {
@@ -14092,7 +14114,7 @@
               "ANTHROPIC_API_KEY": "anthropic-prod"
             },
             {
-              "OPENAI_API_KEY": "openai-prod"
+              "DB_PASSWORD": "DB_PASSWORD"
             }
           ],
           "labels": {
@@ -14313,13 +14335,13 @@
             "type": "string"
           },
           "secrets": {
-            "description": "Organization Secrets to mount in this sandbox. REST and generated API clients accept an array of single-entry maps from environment variable names to existing stored Secret names. Sandbox processes receive opaque placeholders, not secret values. Substitution is limited to HTTPS request headers sent to allowed hosts, including supported HTTP Basic authentication, not bodies, query parameters, or native database/SSH credentials.",
+            "description": "Secrets to mount in this sandbox. Each entry maps an env var name to a vault secret name.",
             "example": [
               {
                 "ANTHROPIC_API_KEY": "anthropic-prod"
               },
               {
-                "OPENAI_API_KEY": "openai-prod"
+                "DB_PASSWORD": "DB_PASSWORD"
               }
             ],
             "items": {
@@ -15343,19 +15365,19 @@
               "ANTHROPIC_API_KEY": "anthropic-prod"
             },
             {
-              "OPENAI_API_KEY": "openai-prod"
+              "DB_PASSWORD": "DB_PASSWORD"
             }
           ]
         },
         "properties": {
           "secrets": {
-            "description": "Organization Secrets to mount in this sandbox, replacing the previously mounted set. REST and generated API clients accept an array of single-entry maps from environment variable names to existing stored Secret names. Pass an empty array to detach all secrets. Sandbox processes receive opaque placeholders, not secret values. Substitution is limited to HTTPS request headers sent to allowed hosts, including supported HTTP Basic authentication, not bodies, query parameters, or native database/SSH credentials.",
+            "description": "Secrets to mount in this sandbox, replacing the previously mounted set. Each entry maps an env var name to a vault secret name. Pass an empty array to detach all secrets.",
             "example": [
               {
                 "ANTHROPIC_API_KEY": "anthropic-prod"
               },
               {
-                "OPENAI_API_KEY": "openai-prod"
+                "DB_PASSWORD": "DB_PASSWORD"
               }
             ],
             "items": {
@@ -18010,18 +18032,18 @@
           "hosts": [
             "api.anthropic.com"
           ],
-          "name": "anthropic-prod",
+          "name": "MY_API_KEY",
           "description": "description",
           "value": "value"
         },
         "properties": {
           "name": {
-            "description": "Organization Secret name used when mounting it (alphanumeric, hyphens, underscores)",
-            "example": "anthropic-prod",
+            "description": "Secret name (alphanumeric, hyphens, underscores)",
+            "example": "MY_API_KEY",
             "type": "string"
           },
           "value": {
-            "description": "Secret value supplied by trusted provisioning code. Sandbox processes receive an opaque placeholder for HTTPS request-header authentication, including supported HTTP Basic authentication, not this value.",
+            "description": "Secret value",
             "type": "string"
           },
           "description": {
@@ -18029,7 +18051,7 @@
             "type": "string"
           },
           "hosts": {
-            "description": "Allowed destination hosts for HTTPS request-header substitution. Omitting hosts, an empty array, or [\"*\"] allows every destination. A wildcard such as *.example.com matches example.com and its subdomains. Prefer exact hostnames, such as api.anthropic.com. Host restrictions do not limit provider API actions or charges.",
+            "description": "Allowed hosts this secret may be sent to",
             "example": [
               "api.anthropic.com"
             ],
@@ -18051,7 +18073,7 @@
           "hosts": [
             "api.anthropic.com"
           ],
-          "name": "anthropic-prod",
+          "name": "MY_API_KEY",
           "description": "API key for external service",
           "id": "123e4567-e89b-12d3-a456-426614174000",
           "placeholder": "dtn_secret_a7f3b2c1e9d4f6g8",
@@ -18064,8 +18086,8 @@
             "type": "string"
           },
           "name": {
-            "description": "Organization Secret name used when mounting it",
-            "example": "anthropic-prod",
+            "description": "Secret name",
+            "example": "MY_API_KEY",
             "type": "string"
           },
           "description": {
@@ -18080,12 +18102,12 @@
             "type": "string"
           },
           "placeholder": {
-            "description": "Opaque placeholder injected as a sandbox environment variable value instead of the stored secret. Substitution applies only to literal placeholders in HTTPS request headers sent to allowed hosts. Supported HTTP Basic authentication also replaces placeholders within encoded credentials. Request bodies, query parameters, SSH/native database protocols, raw TCP, WebSocket messages, local signing, and inbound verification are unsupported.",
+            "description": "Opaque placeholder token injected as env var value in sandboxes",
             "example": "dtn_secret_a7f3b2c1e9d4f6g8",
             "type": "string"
           },
           "hosts": {
-            "description": "Allowed destination hosts for HTTPS request-header substitution. An empty array or [\"*\"] allows every destination. A wildcard such as *.example.com matches example.com and its subdomains. Prefer exact hostnames, such as api.anthropic.com. Host restrictions do not limit provider API actions or charges.",
+            "description": "Allowed hosts this secret may be sent to",
             "example": [
               "api.anthropic.com"
             ],
@@ -18121,7 +18143,7 @@
               "hosts": [
                 "api.anthropic.com"
               ],
-              "name": "anthropic-prod",
+              "name": "MY_API_KEY",
               "description": "API key for external service",
               "id": "123e4567-e89b-12d3-a456-426614174000",
               "placeholder": "dtn_secret_a7f3b2c1e9d4f6g8",
@@ -18132,7 +18154,7 @@
               "hosts": [
                 "api.anthropic.com"
               ],
-              "name": "anthropic-prod",
+              "name": "MY_API_KEY",
               "description": "API key for external service",
               "id": "123e4567-e89b-12d3-a456-426614174000",
               "placeholder": "dtn_secret_a7f3b2c1e9d4f6g8",
@@ -18175,7 +18197,7 @@
         },
         "properties": {
           "value": {
-            "description": "New secret value supplied by trusted provisioning code. Sandbox processes use the existing placeholder for HTTPS request-header authentication, including supported HTTP Basic authentication.",
+            "description": "New secret value",
             "type": "string"
           },
           "description": {
@@ -18183,7 +18205,7 @@
             "type": "string"
           },
           "hosts": {
-            "description": "Allowed destination hosts for HTTPS request-header substitution. Omit to keep the current hosts. An empty array or [\"*\"] allows every destination. A wildcard such as *.example.com matches example.com and its subdomains. Prefer exact hostnames, such as api.anthropic.com. Host restrictions do not limit provider API actions or charges.",
+            "description": "Allowed hosts this secret may be sent to",
             "example": [
               "api.anthropic.com"
             ],
