@@ -119,6 +119,20 @@
       "semantics": "`error` carries the sandbox's error message when it has one"
     },
     {
+      "name": "event_start_timed_out",
+      "frame": {
+        "type": "event",
+        "id": "7fJkQ2mN8pL3xR5tV9wA1b-region-a",
+        "status": "stopped",
+        "version": 12,
+        "error": "start was not placed on any runner within 300 s; the sandbox is stopped again, retry the start",
+        "start_pending": false,
+        "last_error": "QUEUE_TIMEOUT",
+        "cause": "start_timed_out"
+      },
+      "semantics": "a start, resume or restart no runner took before its deadline: the sandbox is back at rest (`stopped`, or `paused` for a resume) with `start_pending` false and `last_error` QUEUE_TIMEOUT. Sent even when the status did not change. `start_pending` and `last_error` are the Sandbox fields of the same name and may ride any snapshot or event; `cause` rides an event only"
+    },
+    {
       "name": "error_not_found",
       "frame": {
         "type": "error",
@@ -295,6 +309,7 @@
       "target": "resolve when decoded state == target; by default reject when state is in {destroying, destroyed, error} and is not the target, or on NOT_FOUND with was_known=true; `unknown` keeps waiting; stopped/paused are not terminal by default. An SDK-internal wait may replace the terminal set (delete waits treat NOT_FOUND as done)",
       "timeout": "RequestTimeoutError (408, REQUEST_TIMEOUT) when the deadline passes; a target the sandbox passed through unobserved is not recovered"
     },
+    "unknown_fields": "unknown fields and unknown `cause` values on a server frame are ignored",
     "endpoints": "one socket per regional endpoint: key a socket by the X-Daytona-Cell value of non-GET sandbox responses, else by the id's region tag; a NOT_FOUND for an id keyed by a learned value drops that value and retries once by region tag"
   }
 }
